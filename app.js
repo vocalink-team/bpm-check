@@ -29,6 +29,7 @@
 
   const emptySong = () => ({ results: { original: null, inst: null }, audio: { original: null, inst: null }, view: 'original', recordId: null, dirty: false });
   let song = emptySong();
+  $('version').textContent = `判定 v${A.VERSION}`;
   let loaded = null; // 読み込んだ音源。まだ解析していないものも含む
   let job = null;    // 実行中の読み込みか解析
 
@@ -247,7 +248,7 @@
       const r = await A.analyze({ samples: audio.samples, sampleRate: audio.sampleRate, ...selectedRange() }, { signal, onProgress: (p) => { $('progress').value = p * 100; } });
       return () => {
         song.results[role] = {
-          fileName: audio.name, start: r.start, end: r.end,
+          version: A.VERSION, fileName: audio.name, start: r.start, end: r.end,
           bpm: r.tempo.bpm, bpmCandidates: r.tempo.candidates, bpmLevel: r.tempo.level, half: r.tempo.half, double: r.tempo.double,
           key: r.key.key, keyCandidates: r.key.candidates, keyLevel: r.key.level, tuningCents: r.key.tuningCents, chroma: r.chroma
         };
@@ -326,7 +327,8 @@
       const both = song.results.original && song.results.inst;
       $('view-switch').hidden = !both;
       check('view', song.view);
-      $('result-file').textContent = `${ROLES[song.view]}：${r.fileName}（${clock(r.start)}〜${clock(r.end)}を解析）`;
+      $('result-file').textContent = `${ROLES[song.view]}：${r.fileName}（${clock(r.start)}〜${clock(r.end)}を解析、判定 v${r.version || 1}）`;
+      $('result-old').hidden = r.version === A.VERSION;
       renderBpm(r);
       renderKey(r);
       renderCompare();

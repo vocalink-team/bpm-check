@@ -40,6 +40,8 @@ node --test
 - タブとマイクは、音のある部分を10〜60秒取り込みます。HTTPSか `localhost` で開いたときに使えます。
 - 履歴は `localStorage` に保存します。音声は保存しません。
 
+判定の結果が変わる直しをしたら、`analysis.js` の `VERSION` を増やします。画面の「判定 v…」に出て、古い判定で保存した履歴には案内が出ます。
+
 設定値は `analysis.js` 先頭の `SETTINGS`、検索先のURLは `song-tools.js` の `SITES` にあります。
 
 ## 公開（MWS）

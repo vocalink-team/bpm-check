@@ -11,6 +11,8 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  const VERSION = 2; // 判定の結果が変わる直しをしたら増やす。画面に出し、古い判定の結果を見分ける
+
   const SETTINGS = {
     minBpm: 40,
     maxBpm: 220,
@@ -493,7 +495,7 @@
   }
 
   return {
-    SETTINGS, SAMPLES, AnalysisError, analyze, mixToMono, trimQuiet, estimateKey, estimatePhase, describeKey, relativeKey, scaleNotes, noteNames,
+    VERSION, SETTINGS, SAMPLES, AnalysisError, analyze, mixToMono, trimQuiet, estimateKey, estimatePhase, describeKey, relativeKey, scaleNotes, noteNames,
     mainChords, transposeTable, compareTempo, compareKey, tapTempo, generateSample
   };
 });

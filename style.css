@@ -163,6 +163,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 
 /* 02 結果 */
 #result-file { margin: 0 0 14px; }
+#result-old { margin: 0 0 20px; }
 .label { color: var(--accent); font: 500 12px/1.8 var(--mono); letter-spacing: .18em; }
 .big { margin-top: 8px; font-size: clamp(38px, 5.4vw, 64px); font-weight: 800; line-height: 1.15; letter-spacing: -.05em; }
 .big small { margin-left: 10px; color: var(--muted); font: 500 18px var(--mono); letter-spacing: 0; white-space: nowrap; }
