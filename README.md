@@ -49,7 +49,8 @@ SiteGuard、VOCAL CHECKと同じく、Node.js（18以降）のサイトとして
 2. 起動ファイルを `index.js` にする（起動コマンドを書く場合は `npm start`）。`server.js` でも動く。`app.js` は画面用なので指定しない。
 3. 起動ログに「VOCALINK BPM CHECK: ポート … で配信中」と出ることを確認する。
 4. HTTPSで開き、サンプル2種類の判定と、開発者ツールのネットワーク欄に外部への通信がないことを確認する。
-5. 正式に公開するときは、サブドメインを決める。`index.html` の `noindex` を外すかも決め、公式サイト、SiteGuard、VOCAL CHECKのサービス切り替えにもリンクを足す。
+5. 独自ドメインは `bpm-check.vocalink-team.com`。MWSでドメインを追加し、表示された所有確認用のTXT（`_mrtcloud-verify.bpm-check`）をCloudflareに登録する。CNAMEは `wghub.puratya.com` 向け（DNSのみ）。
+6. 正式に公開するときは、`index.html` の `noindex` を外すか決め、公式サイト、SiteGuard、VOCAL CHECKのサービス切り替えにもリンクを足す。
 
 待ち受けるポートは `PORT`、なければ `SERVER_PORT`、それもなければ3000です。画面のファイルを増やしたときは、`server.js` の `ASSETS` にも足してください。
 
