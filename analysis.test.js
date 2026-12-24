@@ -123,6 +123,45 @@ test('取り込んだ音の前後の無音を切り、小さい音を上げて�
   assert.equal(A.trimQuiet(new Float32Array(rate), rate, 0.001).length, 0);
 });
 
+/** 倍音の多い伴奏。chordsは主音からの半音、pluckは1拍に弾く数 */
+function band({ bpm, tonic, chords, pluck, drums, seconds = 30, rate = 22050 }) {
+  const out = new Float32Array(rate * seconds), beat = 60 / bpm;
+  const add = (at, length, wave) => {
+    const from = Math.round(at * rate);
+    for (let i = 0; i < length * rate && from + i < out.length; i++) out[from + i] += wave(i / rate);
+  };
+  const note = (at, length, pitch, volume, decay) => {
+    const f = 440 * 2 ** ((pitch - 69) / 12);
+    add(at, length, (t) => { let v = 0; for (let h = 1; h <= 8; h++) v += Math.sin(2 * Math.PI * f * h * t) / h; return volume * v * Math.min(1, t / 0.005) * Math.exp(-t * decay); });
+  };
+  for (let b = 0; b * beat < seconds; b++) {
+    const chord = chords[Math.floor(b / 4) % chords.length].map((p) => 48 + tonic + p);
+    if (b % 4 === 0) note(b * beat, beat * 4, chord[0] - 12, 0.2, 0.5);
+    for (let k = 0; k < pluck; k++) note((b + k / pluck) * beat, beat, chord[(b * pluck + k) % 3] + 12, 0.12, 4);
+    if (!drums) continue;
+    add(b * beat, 0.15, (t) => 0.6 * Math.exp(-t * 25) * Math.sin(2 * Math.PI * 60 * t));
+    if (b % 2) add(b * beat, 0.1, (t) => 0.4 * Math.exp(-t * 30) * Math.sin(1e5 * t * t + 9e3 * t));
+    for (const k of [0, 0.5]) add((b + k) * beat, 0.04, (t) => 0.15 * Math.exp(-t * 100) * Math.sin(3e5 * t * t + 2e4 * t));
+  }
+  return { samples: out, sampleRate: rate };
+}
+
+test('遅いバラードを2倍に、速い曲を半分に数えない', async () => {
+  const chords = [[5, 9, 12], [7, 11, 14], [4, 7, 11], [9, 12, 16]];
+  for (const [bpm, pluck, drums] of [[84, 2, false], [90, 2, false], [170, 2, true], [190, 2, true]]) {
+    const { tempo } = await A.analyze(band({ bpm, tonic: 2, chords, pluck, drums }));
+    assert.ok(Math.abs(tempo.bpm - bpm) < 0.5, `${bpm} → ${tempo.bpm}`);
+  }
+});
+
+test('倍音の多い短調の曲を、近いキーと取り違えない', async () => {
+  const minor = [[0, 3, 7], [5, 8, 12], [-2, 2, 5], [3, 7, 10], [-4, 0, 3], [5, 8, 12], [7, 11, 14], [0, 3, 7]];
+  for (const tonic of [0, 1, 2, 9]) {
+    const { key } = await A.analyze(band({ bpm: 154, tonic, chords: minor, pluck: 2, drums: true }));
+    assert.equal(key.key.name, A.describeKey(tonic, 'minor').name);
+  }
+});
+
 test('Camelot表記、平行調、スケール、移調表', () => {
   const c = A.describeKey(0, 'major'), a = A.describeKey(9, 'minor');
   assert.equal(c.camelot, '8B');

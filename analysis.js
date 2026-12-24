@@ -3,7 +3,7 @@
  * ブラウザ(window.BpmAnalysis)とNode.js(require)の両方で動く。画面(DOM)と通信には触れない。
  *
  * BPM: 音の立ち上がりの強さ → 自己相関 → 候補の採点
- * キー: 周波数ごとの山 → 12音の強さ(クロマ) → Krumhansl-Schmucklerのキープロファイルとの相関
+ * キー: 周波数ごとの山 → 12音の強さ(クロマ) → 長調と短調の音階の型との相関
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -19,10 +19,15 @@
     onsetHop: 128,        // 約11.6ミリ秒ごとに立ち上がりを見る
     chromaSize: 8192,
     chromaHop: 4096,
-    chromaLow: 60,        // キー判定に使う周波数の範囲(Hz)
-    chromaHigh: 2000,
+    chromaLow: 50,        // キー判定に使う周波数の範囲(Hz)。高い音は倍音が多く、5度上と間違えやすい
+    chromaFade: 600,      // ここから上は、chromaHighに向けて少しずつ軽く見る
+    chromaHigh: 1600,
+    bassHigh: 165,        // これより低い音は、曲の中心の音を示しやすいので重く見る
+    bassWeight: 1.5,
     centerBpm: 120,       // 迷ったときに優先するテンポ
-    priorWidth: 1.15,     // その優先の弱さ(オクターブ)。大きいほど優先しない
+    onsetsPerBeat: 1.4,   // 1拍に鳴る音の数の目安。音の少ない曲は遅い曲とみなす
+    onsetTrust: 0.7,      // 優先するテンポを、音の数からどれだけ決めるか(0〜1)
+    priorWidth: 0.9,      // その優先の弱さ(オクターブ)。大きいほど優先しない
     minSeconds: 4,        // これより短い音は解析しない
     longSeconds: 600,     // これより長い曲では冒頭60秒をすすめる
     sliceMs: 12           // この時間ごとに画面へ処理を返す
@@ -208,6 +213,14 @@
     return out;
   }
 
+  /** 1秒あたりに鳴る、はっきりした音の数 */
+  function onsetRate(envelope, fps) {
+    const n = envelope.length, floor = 0.3 * Float32Array.from(envelope).sort()[Math.floor(n * 0.99)];
+    let count = 0;
+    for (let i = 1; i < n - 1; i++) if (envelope[i] > floor && envelope[i] >= envelope[i - 1] && envelope[i] > envelope[i + 1]) count++;
+    return count / (n / fps);
+  }
+
   /** 立ち上がりの時系列からテンポの候補を選ぶ */
   async function estimateBpm(envelope, fps, pace) {
     const none = { bpm: null, candidates: [], half: null, double: null, level: 'none' };
@@ -232,13 +245,17 @@
       const period = 60 * fps / bpm, one = at(period);
       return one ? Math.sqrt(one * comb(bpm, 4, (k) => 1 / k)) : 0;
     };
+    // 倍と半分のどちらが拍かは、鳴っている音の多さで見当を付ける
+    const { centerBpm, onsetsPerBeat, onsetTrust, priorWidth } = SETTINGS;
+    const busy = Math.min(240, Math.max(40, 60 * onsetRate(envelope, fps) / onsetsPerBeat)), center = centerBpm ** (1 - onsetTrust) * busy ** onsetTrust;
     const score = (bpm) => {
       const period = 60 * fps / bpm, one = at(period);
       if (!one) return 0;
-      // 拍の1/2や1/3でも同じくらい重なるなら、拍を粗く数えすぎている
-      const finer = Math.min(1, Math.max(at(period / 2), at(period / 3)) / one);
-      const far = Math.log2(bpm / SETTINGS.centerBpm) / SETTINGS.priorWidth;
-      return support(bpm) * (1 - 0.4 * finer) * Math.exp(-0.5 * far * far);
+      // 1、2、4、8拍のすべてで重なるものを選ぶ。拍の2.5倍などの偶然の重なりは、長くずらすと消える
+      let sum = 0, total = 0;
+      for (const [k, w] of [[1, 1], [2, 0.5], [4, 1.5], [8, 1]]) if (k * period < maxLag) { sum += w * at(k * period); total += w; }
+      const finer = Math.min(1, Math.max(at(period / 2), at(period / 3)) / one), far = Math.log2(bpm / center) / priorWidth;
+      return Math.pow(one, 0.2) * Math.pow(sum / total, 0.8) * (1 - 0.1 * finer) * Math.exp(-0.5 * far * far);
     };
 
     const grid = [];
@@ -296,10 +313,10 @@
 
   /* ---------- キー ---------- */
 
-  // Krumhansl & Kessler(1982)のキープロファイル
+  // 主音からの半音ごとの出やすさ。ポップスは臨時の音が少ないため、音階の音をはっきり分けている
   const PROFILES = {
-    major: [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88],
-    minor: [6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17]
+    major: [1, 0, 0.55, 0, 0.75, 0.6, 0, 0.85, 0, 0.6, 0, 0.45],
+    minor: [1, 0, 0.55, 0.75, 0, 0.6, 0, 0.85, 0.55, 0, 0.6, 0.1]
   };
   const TONICS = {
     major: ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F#', 'G', 'A♭', 'A', 'B♭', 'B'],
@@ -318,7 +335,7 @@
 
   /** 12音それぞれの強さ(Cから半音順、最大1)と、A=440Hzからのずれを返す */
   async function chromagram(samples, rate, pace) {
-    const { chromaSize: size, chromaHop: hop, chromaLow: low, chromaHigh: high } = SETTINGS;
+    const { chromaSize: size, chromaHop: hop, chromaLow: low, chromaFade: fade, chromaHigh: high, bassHigh, bassWeight } = SETTINGS;
     const fft = createFft(size), win = hann(size), re = new Float64Array(size), im = new Float64Array(size), mag = new Float64Array(size / 2);
     const fine = new Float64Array(120); // 1オクターブを10セントごとに分ける
     const from = Math.ceil(low * size / rate), to = Math.min(size / 2 - 2, Math.floor(high * size / rate));
@@ -332,17 +349,15 @@
         let max = 0;
         for (let k = from - 1; k <= to + 1; k++) { mag[k] = Math.hypot(re[k], im[k]); if (mag[k] > max) max = mag[k]; }
         const peaks = [];
-        let sum = 0;
         for (let k = from; k <= to; k++) {
           if (mag[k] < max * 0.02 || mag[k] <= mag[k - 1] || mag[k] < mag[k + 1]) continue;
           const a = Math.log(mag[k - 1] + 1e-12), b = Math.log(mag[k]), c = Math.log(mag[k + 1] + 1e-12);
-          const freq = (k + 0.5 * (a - c) / (a - 2 * b + c || -1)) * rate / size, weight = Math.sqrt(mag[k]);
-          peaks.push([12 * Math.log2(freq / 440) + 69, weight]);
-          sum += weight;
+          const freq = (k + 0.5 * (a - c) / (a - 2 * b + c || -1)) * rate / size, part = freq < bassHigh ? bassWeight : Math.min(1, (high - freq) / (high - fade));
+          peaks.push([12 * Math.log2(freq / 440) + 69, Math.max(0, part) * Math.pow(mag[k], 0.75)]);
         }
         // 山が多すぎるところは雑音や打楽器とみなし、軽く扱う
         const trust = Math.min(1, 40 / peaks.length);
-        for (const [pitch, weight] of peaks) fine[Math.round((((pitch % 12) + 12) % 12) * 10) % 120] += trust * weight / sum;
+        for (const [pitch, weight] of peaks) fine[Math.round((((pitch % 12) + 12) % 12) * 10) % 120] += trust * weight;
       }
       if ((f & 3) === 0) await pace(f / count);
     }
@@ -359,9 +374,9 @@
   }
 
   function estimateKey(chroma) {
-    const all = [];
+    const all = [], strength = chroma.map(Math.sqrt); // 一番強い音だけで決まらないように差を縮める
     for (const mode of ['major', 'minor']) for (let tonic = 0; tonic < 12; tonic++) {
-      all.push({ tonic, mode, score: correlation(chroma, PROFILES[mode].map((_, i) => PROFILES[mode][mod12(i - tonic)])) });
+      all.push({ tonic, mode, score: correlation(strength, PROFILES[mode].map((_, i) => PROFILES[mode][mod12(i - tonic)])) });
     }
     all.sort((a, b) => b.score - a.score);
     if (all[0].score < 0.4) return { key: null, candidates: [], level: 'none' };
