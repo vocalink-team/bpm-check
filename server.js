@@ -39,4 +39,12 @@ function createServer() {
   });
 }
 
-module.exports = { createServer, ASSETS };
+function start() {
+  const port = Number(process.env.PORT || process.env.SERVER_PORT || 3000), host = process.env.HOST || '0.0.0.0';
+  return createServer().listen(port, host, () => console.log(`VOCALINK BPM CHECK: ポート ${port} で配信中`));
+}
+
+module.exports = { createServer, start, ASSETS };
+
+// 起動ファイルにindex.jsとserver.jsのどちらを指定されても動くようにする
+if (require.main === module) start();

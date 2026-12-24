@@ -1,6 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { createServer, ASSETS } = require('./server.js');
 
@@ -27,3 +29,15 @@ test('画面のファイルだけを配信し、ほかは見せない', async (t
   }
   assert.equal((await get('/', { method: 'POST', body: 'x' })).status, 405);
 });
+
+for (const file of ['index.js', 'server.js']) {
+  test(`${file}を起動ファイルにしても配信が始まる`, { timeout: 10000 }, async (t) => {
+    const port = file === 'index.js' ? 18471 : 18472, env = { ...process.env, SERVER_PORT: String(port), HOST: '127.0.0.1' };
+    delete env.PORT;
+    const child = spawn(process.execPath, [path.join(__dirname, file)], { env });
+    t.after(() => child.kill());
+    const [log] = await once(child.stdout, 'data');
+    assert.match(String(log), new RegExp(`ポート ${port} で配信中`));
+    assert.equal(await (await fetch(`http://127.0.0.1:${port}/healthz`)).text(), 'ok');
+  });
+}
