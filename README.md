@@ -16,7 +16,8 @@
 | `app.js` | 画面の操作、再生、履歴 |
 | `analysis.js` | BPMとキーの解析、比較、サンプル生成（ブラウザとNode.jsの両方で動作） |
 | `song-tools.js` | 検索リンクの生成、コピー用の文章、CSV、JSON（同上） |
-| `analysis.test.js` | 上の2つのテスト |
+| `index.js` / `server.js` | MWSで画面のファイルを配信する。音声や記録は受け取らない |
+| `analysis.test.js` / `server.test.js` | テスト |
 
 ## テスト
 
@@ -40,19 +41,21 @@ node --test
 
 ## 公開（MWS）
 
-**公開は代表者の承認後に行います。このデモはまだ公開していません。**
+**正式な公開は代表者の承認後に行います。**
 
-SiteGuardはMWS上のNode.jsサイトです（起動ファイル `index.js`、環境変数、SQLiteを使用）。このデモにはサーバー側の処理がないため、同じMWSの「静的サイト」を使います。VOCALINK VOCAL CHECKの最初の版と同じ方法です。
+SiteGuard、VOCAL CHECKと同じく、Node.js（18以降）のサイトとして動かします。サーバーは決まった画面のファイルを返すだけで、データベース、環境変数、`npm install` は不要です。
 
-1. `index.html` がリポジトリの一番上にあることを確認する。MWSの静的サイトは、この置き方が前提です。
-2. MWSで「静的サイト」を作り、このリポジトリの `main` ブランチを配信元にする。ビルド、起動ファイル、環境変数、データベースは設定しない。
-3. サブドメインを割り当てる。SiteGuardは `siteguard.vocalink-team.com`、VOCAL CHECKは `vocal-check.vocalink-team.com` です。このデモのサブドメインは未定です。
+1. MWSのNode.jsサイトで、このリポジトリの `main` ブランチを配信元にする。
+2. 起動ファイルを `index.js` にする（起動コマンドを書く場合は `npm start`）。
+3. 起動ログに「VOCALINK BPM CHECK: ポート … で配信中」と出ることを確認する。
 4. HTTPSで開き、サンプル2種類の判定と、開発者ツールのネットワーク欄に外部への通信がないことを確認する。
-5. 正式に公開するときは、`index.html` の `noindex` を外すか決め、公式サイト、SiteGuard、VOCAL CHECKのサービス切り替えにもリンクを足す。
+5. 正式に公開するときは、サブドメインを決める。`index.html` の `noindex` を外すかも決め、公式サイト、SiteGuard、VOCAL CHECKのサービス切り替えにもリンクを足す。
 
-MWSにつないだ後は、`main` への反映がそのまま公開になります。更新は `main` への反映、取り消しは対象コミットのrevertで行います。
+待ち受けるポートは `PORT`、なければ `SERVER_PORT`、それもなければ3000です。画面のファイルを増やしたときは、`server.js` の `ASSETS` にも足してください。
 
-MWSの管理画面の操作と、`.htaccess` を使えるかは、リポジトリの資料では確認できていません。このデモは `.htaccess` を使いません。
+更新は `main` に反映してMWSで再デプロイ、取り消しは対象コミットのrevertで行います。502になるときは、サイトが起動しているかとログを確認してください。
+
+MWSの管理画面の項目名は、リポジトリの資料では確認できていません。Node.jsのサイトなので `.htaccess` は使いません。
 
 ## 見た目
 
