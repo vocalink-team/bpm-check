@@ -104,6 +104,23 @@
     return mid < side * 0.02 ? l.slice() : out;
   }
 
+  /** 前後の音がない部分を切り、小さい音は聞き取りやすい大きさまで上げる。音がなければ空を返す */
+  function trimQuiet(samples, sampleRate, floor) {
+    const size = Math.round(sampleRate / 10);
+    let from = -1, to = 0, peak = 0;
+    for (let i = 0; i < samples.length; i += size) {
+      const end = Math.min(samples.length, i + size);
+      let sum = 0;
+      for (let j = i; j < end; j++) { sum += samples[j] * samples[j]; peak = Math.max(peak, Math.abs(samples[j])); }
+      if (Math.sqrt(sum / (end - i)) < floor) continue;
+      if (from < 0) from = i;
+      to = end;
+    }
+    if (from < 0) return new Float32Array(0);
+    const gain = Math.max(1, 0.9 / peak);
+    return samples.slice(from, to).map((v) => v * gain);
+  }
+
   /** 折り返し雑音を防ぐフィルターをかけながら、サンプリングレートを落とす */
   async function downsample(samples, from, to, pace) {
     if (from <= to) return { samples, rate: from };
@@ -461,7 +478,7 @@
   }
 
   return {
-    SETTINGS, SAMPLES, AnalysisError, analyze, mixToMono, estimateKey, estimatePhase, describeKey, relativeKey, scaleNotes, noteNames,
+    SETTINGS, SAMPLES, AnalysisError, analyze, mixToMono, trimQuiet, estimateKey, estimatePhase, describeKey, relativeKey, scaleNotes, noteNames,
     mainChords, transposeTable, compareTempo, compareKey, tapTempo, generateSample
   };
 });

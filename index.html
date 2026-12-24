@@ -10,7 +10,7 @@
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#ffffff">
 <title>VOCALINK BPM CHECK（デモ版）</title>
-<meta name="description" content="曲の音声ファイルから、BPMとキーをブラウザだけで調べられます。">
+<meta name="description" content="曲の音声ファイルや再生中の音から、BPMとキーをブラウザだけで調べられます。">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script src="analysis.js" defer></script>
@@ -47,7 +47,7 @@
   <div class="intro" id="top">
     <p class="kicker"><b>BPM &amp; KEY</b> // デモ版</p>
     <h1>曲のBPMとキーを、<span>その場で確認。</span></h1>
-    <p class="lead">音声ファイルからテンポと調を推定します。歌ってみたのキー変更や、DAWに取り込む前の確認に使えます。</p>
+    <p class="lead">音声ファイルや再生中の曲から、テンポと調を推定します。歌ってみたのキー変更や、DAWに取り込む前の確認に使えます。</p>
   </div>
   <noscript><p class="error">このツールを使うには、ブラウザのJavaScriptを有効にしてください。</p></noscript>
 
@@ -67,6 +67,20 @@
       <input type="file" id="file" hidden accept=".wav,.mp3,.m4a,.ogg,.flac,audio/wav,audio/mpeg,audio/mp4,audio/ogg,audio/flac">
       <p id="drop-formats" class="note">WAV / MP3 / M4A / OGG / FLAC（300MBまで）</p>
       <p class="privacy"><strong>音声ファイルはサーバーへ送信しません。</strong>解析は、お使いのブラウザの中だけで行います。</p>
+    </div>
+    <div id="listen" class="card pad listen">
+      <h3>YouTubeなどを再生して調べる</h3>
+      <p id="listen-none" class="hint" hidden>この環境では、再生中の音を取り込めません。音声ファイルを選ぶか、下のタップテンポで測ってください。</p>
+      <div class="listen-way" id="listen-tab" hidden>
+        <button type="button" id="tab-start" class="btn" aria-describedby="tab-note">再生中のタブを解析</button>
+        <p id="tab-note" class="note">先に別のタブで曲を開きます。次に出る共有画面でそのタブを選び、<strong>「タブの音声も共有」をオン</strong>にしてから、曲を再生してください。</p>
+      </div>
+      <div class="listen-way" id="listen-mic" hidden>
+        <button type="button" id="mic-start" class="btn" aria-describedby="mic-note">マイクで聞き取る</button>
+        <p id="mic-note" class="note">パソコンや別のスマホで曲を流し、マイクに近づけてください。この画面は開いたままにします。周りの音も入るため、ファイルより外れやすくなります。</p>
+      </div>
+      <p id="listen-mobile" class="note" hidden>タブの音の解析は、パソコンのChromeかEdgeで使えます。</p>
+      <p id="listen-privacy" class="privacy" hidden><strong>取り込んだ音もサーバーへ送信しません。</strong>音のある部分を最大60秒だけブラウザの中で解析します。音は保存せず、ページを閉じると消えます。</p>
     </div>
     <div class="samples">
       <h3>サンプルで試す</h3>
@@ -96,7 +110,11 @@
     <div id="working" class="working" hidden>
       <p id="working-text"></p>
       <progress id="progress" max="100" aria-labelledby="working-text"></progress>
-      <button type="button" id="cancel" class="btn">キャンセル</button>
+      <div class="actions">
+        <button type="button" id="listen-finish" class="btn primary" hidden>ここまでで解析</button>
+        <button type="button" id="cancel" class="btn">キャンセル</button>
+      </div>
+      <p id="listen-state" class="note" hidden></p>
     </div>
     <p id="status" class="status" role="status"></p>
     <p id="error" class="error" role="alert" hidden></p>

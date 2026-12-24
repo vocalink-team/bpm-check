@@ -81,16 +81,139 @@
     if (file.size > MAX_BYTES) throw new UserError('ファイルが大きすぎます。300MB以下のファイルを選んでください。');
     let bytes;
     try { bytes = await file.arrayBuffer(); } catch (e) { throw new UserError('ファイルを読み込めませんでした。移動や削除をしていないか確認して、もう一度選んでください。'); }
+    return { name: file.name, ...await decode(bytes, 'このファイルは、お使いのブラウザで開けませんでした。壊れているか、ブラウザが対応していない形式です。WAVで書き出し直すか、別のブラウザで試してください。') };
+  }
+
+  async function decode(bytes, failure) {
     const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!Offline) throw new UserError('このブラウザは音声の解析に対応していません。最新のChrome、Edge、Safari、Firefoxで開いてください。');
     let context;
     try { context = new Offline(1, 1, DECODE_RATE); } catch (e) { context = new Offline(1, 1, 44100); }
     let buffer;
-    try { buffer = await context.decodeAudioData(bytes); } catch (e) {
-      throw new UserError('このファイルは、お使いのブラウザで開けませんでした。壊れているか、ブラウザが対応していない形式です。WAVで書き出し直すか、別のブラウザで試してください。');
-    }
+    try { buffer = await context.decodeAudioData(bytes); } catch (e) { throw new UserError(failure); }
     const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
-    return { name: file.name, samples: A.mixToMono(channels), sampleRate: buffer.sampleRate };
+    return { samples: A.mixToMono(channels), sampleRate: buffer.sampleRate };
+  }
+
+  /* 再生中のタブかマイクの音を取り込む。録った音はメモリに置くだけで、保存も送信もしない */
+  const LISTEN = { seconds: 60, minSeconds: 10, waitSeconds: 300 };
+  const PLAIN = { echoCancellation: false, noiseSuppression: false, autoGainControl: false }; // 通話用の加工は音楽を崩す
+  const SOURCES = {
+    tab: {
+      name: '再生中のタブの音', floor: 0.001,
+      open: () => navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: 'browser', frameRate: 1 }, audio: { ...PLAIN, suppressLocalAudioPlayback: false },
+        selfBrowserSurface: 'exclude', monitorTypeSurfaces: 'exclude', surfaceSwitching: 'exclude'
+      }),
+      waiting: '音が届いていません。選んだタブで曲を再生してください。',
+      denied: 'タブの共有が始まりませんでした。使うときは、もう一度押して曲のタブを選んでください。'
+    },
+    mic: {
+      name: 'マイクで聞き取った音', floor: 0.003,
+      open: () => navigator.mediaDevices.getUserMedia({ audio: PLAIN }),
+      waiting: '音がほとんど聞こえません。曲の音量を上げるか、マイクを近づけてください。',
+      denied: 'マイクを使えませんでした。ブラウザのサイト設定でマイクを許可してから、もう一度押してください。'
+    }
+  };
+
+  const devices = window.MediaRecorder && navigator.mediaDevices;
+  // タブの音を渡せるのはパソコンのChrome系だけ。この項目に対応しているかで見分ける
+  const canTab = !!(devices && devices.getDisplayMedia && devices.getSupportedConstraints().suppressLocalAudioPlayback && !navigator.userAgentData?.mobile);
+  const canMic = !!(devices && devices.getUserMedia);
+  $('listen-tab').hidden = !canTab;
+  $('listen-mic').hidden = !canMic;
+  $('listen-mobile').hidden = canTab || !canMic;
+  $('listen-privacy').hidden = !canTab && !canMic;
+  $('listen-none').hidden = canTab || canMic;
+
+  const stopStream = (stream) => stream.getTracks().forEach((t) => t.stop());
+  let opening = false;
+  async function listen(kind) {
+    if (opening) return;
+    opening = true;
+    show('error', '');
+    $('status').textContent = '';
+    stopMetronome();
+    getContext().catch(() => {}); // ボタンを押した直後でないと、音の準備を許さないブラウザがある
+    const source = SOURCES[kind];
+    let stream;
+    try { stream = await source.open(); } catch (e) {
+      if (e.name === 'NotFoundError') show('error', 'マイクが見つかりません。接続を確認してください。');
+      else if (e.name === 'NotReadableError') show('error', '音を取り込めませんでした。ほかのアプリがマイクを使っていないか確認してください。');
+      else show('error', source.denied);
+      return;
+    } finally { opening = false; }
+    if (!stream.getAudioTracks().length) {
+      stopStream(stream);
+      show('error', 'タブの音声が共有されていません。もう一度押して曲のタブを選び、「タブの音声も共有」をオンにしてください。');
+      return;
+    }
+    await runJob(`${source.name}を取り込んでいます…`, async (signal) => {
+      let bytes;
+      try { bytes = await record(stream, source, signal); } finally { stopStream(stream); }
+      const { samples, sampleRate } = await decode(bytes, '取り込んだ音を読み取れませんでした。もう一度試すか、音声ファイルを選んでください。');
+      const heard = A.trimQuiet(samples, sampleRate, source.floor);
+      if (heard.length < LISTEN.minSeconds * sampleRate) throw new UserError(`聞き取れた音が短すぎます。曲を${LISTEN.minSeconds}秒以上流してください。`);
+      return () => { setLoaded({ name: source.name, samples: heard, sampleRate }); analyzeLoaded(); };
+    });
+    stopStream(stream); // 始まる前にキャンセルされたときも、共有を残さない
+  }
+  $('tab-start').addEventListener('click', () => listen('tab'));
+  $('mic-start').addEventListener('click', () => listen('mic'));
+
+  /** 音のある時間が60秒になるか、「ここまでで解析」か、共有の終了まで録る */
+  async function record(stream, source, signal) {
+    await Promise.race([getContext(), new Promise((resolve) => setTimeout(resolve, 1500))]);
+    const context = audioContext, input = context.createMediaStreamSource(stream), analyser = context.createAnalyser();
+    analyser.fftSize = 16384;
+    input.connect(analyser); // スピーカーにはつながない
+    const wave = new Float32Array(analyser.fftSize), recorder = new MediaRecorder(new MediaStream(stream.getAudioTracks()), { audioBitsPerSecond: 192000 });
+    const parts = [], began = performance.now();
+    recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    const finish = $('listen-finish'), state = $('listen-state');
+    let timer, lock = null, over = false;
+    finish.hidden = state.hidden = false;
+    finish.disabled = true;
+    state.textContent = source.waiting;
+    $('working').scrollIntoView({ block: 'center' }); // スマホではボタンの下が画面の外になる
+    navigator.wakeLock?.request('screen').then((l) => { if (over) l.release(); else lock = l; }).catch(() => {}); // 途中で画面が消えるとマイクが止まる
+    try {
+      await new Promise((resolve, reject) => {
+        let heard = 0, last = began;
+        const measure = () => {
+          const now = performance.now();
+          analyser.getFloatTimeDomainData(wave);
+          const loud = Math.sqrt(wave.reduce((sum, v) => sum + v * v, 0) / wave.length) >= source.floor;
+          if (loud) heard += (now - last) / 1000;
+          last = now;
+          $('progress').value = Math.min(100, 100 * heard / LISTEN.seconds);
+          state.textContent = loud ? `聞き取り中　${Math.floor(Math.min(heard, LISTEN.seconds))} / ${LISTEN.seconds}秒` : source.waiting;
+          finish.disabled = heard < LISTEN.minSeconds;
+          if (heard >= LISTEN.seconds || now - began > LISTEN.waitSeconds * 1000) resolve();
+        };
+        timer = setInterval(measure, 250);
+        finish.onclick = resolve;
+        stream.getTracks().forEach((t) => t.addEventListener('ended', resolve));
+        recorder.onerror = () => reject(new UserError('音の取り込みが途中で止まりました。もう一度試してください。'));
+        signal.addEventListener('abort', () => reject(new DOMException('中止', 'AbortError')));
+        recorder.start();
+      });
+      if (recorder.state !== 'inactive') {
+        await new Promise((resolve) => { recorder.onstop = resolve; recorder.stop(); });
+      } else await nextPaint(); // 共有の終了で止まったときは、最後のデータを待つ
+      return await new Blob(parts).arrayBuffer();
+    } finally {
+      over = true;
+      clearInterval(timer);
+      input.disconnect();
+      if (recorder.state !== 'inactive') recorder.stop();
+      if (lock) lock.release();
+      // 中止して次の取り込みが始まっているときは、そちらの表示を消さない
+      if (!signal.aborted) {
+        finish.hidden = state.hidden = true;
+        $('progress').removeAttribute('value');
+      }
+    }
   }
 
   function setLoaded(audio) {
@@ -146,10 +269,11 @@
     const mine = job = new AbortController();
     show('error', '');
     $('status').textContent = '';
+    $('listen-finish').hidden = $('listen-state').hidden = true;
     $('working').hidden = false;
     $('working-text').textContent = message;
     $('progress').removeAttribute('value');
-    all('[data-sample], #start').forEach((b) => { b.disabled = true; });
+    all('[data-sample], #start, #tab-start, #mic-start').forEach((b) => { b.disabled = true; });
     let apply = null;
     try {
       await nextPaint();
@@ -167,8 +291,9 @@
   }
   function endJob() {
     job = null;
+    $('listen-finish').hidden = $('listen-state').hidden = true;
     $('working').hidden = true;
-    all('[data-sample], #start').forEach((b) => { b.disabled = false; });
+    all('[data-sample], #start, #tab-start, #mic-start').forEach((b) => { b.disabled = false; });
   }
   $('cancel').addEventListener('click', () => {
     if (!job) return;

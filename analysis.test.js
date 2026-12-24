@@ -112,6 +112,17 @@ test('左右が逆位相でも音が消えない', () => {
   assert.deepEqual([...A.mixToMono([l, r])], [...l]);
 });
 
+test('取り込んだ音の前後の無音を切り、小さい音を上げても同じBPMになる', async () => {
+  const music = clicks(128, 20).map((v) => v * 0.05), rate = RATE;
+  const samples = new Float32Array(rate * 30);
+  samples.set(music, rate * 6);
+  const out = A.trimQuiet(samples, rate, 0.001), seconds = out.length / rate;
+  assert.ok(seconds > 18.5 && seconds < 20.3, `${seconds}秒`);
+  assert.ok(Math.abs(out.reduce((m, v) => Math.max(m, Math.abs(v)), 0) - 0.9) < 0.01);
+  assert.ok(Math.abs((await A.analyze({ samples: out, sampleRate: rate })).tempo.bpm - 128) < 0.5);
+  assert.equal(A.trimQuiet(new Float32Array(rate), rate, 0.001).length, 0);
+});
+
 test('Camelot表記、平行調、スケール、移調表', () => {
   const c = A.describeKey(0, 'major'), a = A.describeKey(9, 'minor');
   assert.equal(c.camelot, '8B');

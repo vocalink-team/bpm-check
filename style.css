@@ -145,12 +145,17 @@ input:is([type=text], [type=url], [type=number]), select, textarea { display: bl
 .drop .note { margin: 0; }
 .privacy { margin-top: 6px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--body); font-size: 14px; }
 .privacy strong { color: var(--accent); }
+.listen { margin-top: 20px; }
+.listen-way { display: grid; grid-template-columns: 220px 1fr; gap: 8px 24px; align-items: center; margin-top: 18px; }
+.listen-way .note { margin: 0; }
+.listen .privacy { margin-top: 22px; }
 .samples { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: 24px; }
 .samples .actions { margin: 0; }
 #loaded { margin-top: 28px; }
 .working { display: grid; grid-template-columns: 1fr auto; gap: 8px 20px; align-items: center; margin-top: 24px; }
 .working p { font-size: 14px; font-weight: 600; }
-.working .btn { grid-area: 1 / 2 / 3 / 3; }
+.working .actions { grid-area: 1 / 2 / 3 / 3; margin: 0; }
+.working .note { grid-column: 1 / -1; margin: 0; }
 progress { width: 100%; height: 6px; border: 0; border-radius: 3px; overflow: hidden; background: #e6e8ee; accent-color: var(--accent); }
 progress::-webkit-progress-bar { background: #e6e8ee; }
 progress::-webkit-progress-value { background: var(--accent); }
@@ -263,7 +268,9 @@ thead th { color: var(--muted); font-size: 12px; font-weight: 500; }
   .fields.two, .fields.three, .history li { grid-template-columns: minmax(0, 1fr); }
   .segments legend { float: none; width: 100%; margin-bottom: 8px; }
   .working { grid-template-columns: 1fr; }
-  .working .btn { grid-area: auto; justify-self: start; }
+  .working .actions { grid-area: auto; }
+  .listen-way { grid-template-columns: 1fr; }
+  .listen-way .btn { justify-self: start; }
   .dl > div { grid-template-columns: 1fr; gap: 0; }
   .piano { height: 140px; }
   .piano .white { font-size: 10px; }
