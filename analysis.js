@@ -11,7 +11,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const VERSION = 2; // 判定の結果が変わる直しをしたら増やす。画面に出し、古い判定の結果を見分ける
+  const VERSION = 3; // 判定の結果が変わる直しをしたら増やす。画面に出し、古い判定の結果を見分ける
 
   const SETTINGS = {
     minBpm: 40,
@@ -27,8 +27,8 @@
     bassHigh: 165,        // これより低い音は、曲の中心の音を示しやすいので重く見る
     bassWeight: 1.5,
     centerBpm: 120,       // 迷ったときに優先するテンポ
-    onsetsPerBeat: 1.4,   // 1拍に鳴る音の数の目安。音の少ない曲は遅い曲とみなす
-    onsetTrust: 0.7,      // 優先するテンポを、音の数からどれだけ決めるか(0〜1)
+    onsetsPerBeat: 1.45,  // 1拍に鳴る音の数の目安。音の少ない曲は遅い曲とみなす
+    onsetTrust: 0.95,     // 優先するテンポを、音の数からどれだけ決めるか(0〜1)
     priorWidth: 0.9,      // その優先の弱さ(オクターブ)。大きいほど優先しない
     minSeconds: 4,        // これより短い音は解析しない
     longSeconds: 600,     // これより長い曲では冒頭60秒をすすめる
