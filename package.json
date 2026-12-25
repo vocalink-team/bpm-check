@@ -1,11 +1,11 @@
 {
   "name": "bpm-check",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "main": "index.js",
-  "engines": { "node": ">=18" },
+  "engines": { "node": ">=22.13" },
   "scripts": {
-    "start": "node index.js",
-    "test": "node --test"
+    "start": "node --disable-warning=ExperimentalWarning index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
   }
 }

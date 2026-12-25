@@ -4,15 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- 通信できる相手を、このサイト自身だけに限る。送るのは、同意した人の判定用の数値だけ -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; form-action 'self'; base-uri 'none'">
 <meta name="robots" content="noindex">
-<meta name="referrer" content="no-referrer">
+<meta name="referrer" content="same-origin">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#ffffff">
 <title>VOCALINK BPM CHECK（デモ版）</title>
 <meta name="description" content="曲の音声ファイルや再生中の音から、BPMとキーをブラウザだけで調べられます。">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
 <script src="analysis.js" defer></script>
 <script src="song-tools.js" defer></script>
 <script src="app.js" defer></script>
@@ -37,8 +38,7 @@
           <li><a href="#top" aria-current="true">VOCALINK BPM CHECK<small>曲のBPMとキーの確認</small></a></li>
         </ul>
       </details>
-      <a class="cta" href="#analyze">解析する</a>
-      <a class="outline" href="#records">履歴</a>
+      <!-- account -->
     </nav>
   </div>
 </header>
@@ -48,6 +48,7 @@
     <p class="kicker"><b>BPM &amp; KEY</b> // デモ版</p>
     <h1>曲のBPMとキーを、<span>その場で確認。</span></h1>
     <p class="lead">音声ファイルや再生中の曲から、テンポと調を推定します。歌ってみたのキー変更や、DAWに取り込む前の確認に使えます。</p>
+    <div class="actions"><a class="btn primary" href="#analyze">解析する</a><a class="btn" href="#records">履歴を見る</a></div>
   </div>
   <noscript><p class="error">このツールを使うには、ブラウザのJavaScriptを有効にしてください。</p></noscript>
 
@@ -92,7 +93,7 @@
 
     <div id="consent" class="card pad consent" hidden>
       <label class="check"><input type="checkbox" id="consent-on" aria-describedby="consent-note"><span>判定の改善に協力する（解析のたびに数値を自動で送る）</span></label>
-      <p id="consent-note" class="note">送るのは、BPMとキーの判定結果、テンポとキーを判定するための数値、音の取り込み方と、入力した正解だけです。<strong>音声、ファイル名、曲名は送りません。</strong>VOCALINK-TEAMが判定の調整にだけ使い、90日で削除します。いつでもオフにできます。</p>
+      <p id="consent-note" class="note">送るのは、BPMとキーの判定結果、テンポとキーを判定するための数値、音の取り込み方と、入力した正解だけです。<strong>音声、ファイル名、曲名、利用者番号は送りません。</strong>VOCALINK-TEAMが判定の調整にだけ使い、90日で削除します。いつでもオフにできます。</p>
     </div>
 
     <div id="loaded" class="card pad" hidden>

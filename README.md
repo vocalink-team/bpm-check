@@ -4,12 +4,22 @@
 
 ## 使い方
 
-`index.html` をブラウザで開きます。ビルドもサーバーも不要です。音声ファイルがないときは「サンプルで試す」を使えます。
+https://bpm-check.vocalink-team.com/ で公開しています。SiteGuardと同じく、VOCALINK ACCOUNTでログインした人だけが使えます。音声ファイルがないときは「サンプルで試す」を使えます。手元で試すだけなら、`index.html` をブラウザで開いても動きます。
 
 音声ファイル、曲名、履歴は外部へ送信しません。再生中のタブやマイクから取り込んだ音も、メモリに置くだけです。`index.html` のContent Security Policyで、通信できる相手をこのサイト自身だけに限っています。外へ情報が渡るのは次の2つだけです。
 
 - 利用者が検索リンクなどを押して外部サイトを開いたとき。検索語が相手のサイトへ渡ります。
 - 利用者が「判定の改善に協力する」をオンにしたとき（最初はオフ）。下の「判定の改善への協力」の数値を送ります。
+
+## ログイン、設定、管理者画面
+
+- `/login`、`/register`: VOCALINK ACCOUNTでのログインと登録
+- `/account`（設定）: 利用者番号の確認、ほかの端末からのログアウト、判定の改善への協力、退会
+- `/admin`（管理者画面）: 利用者の一覧と検索、メモ、利用停止、削除、招待コード、登録の受け付け方（誰でも／招待コード必須）の切り替え
+
+VOCALINK ACCOUNTから受け取るのは利用者番号だけです。サーバーには、利用者番号、登録と最後のログインの日時、ログイン中の記録（7日で消える）、管理者のメモ、招待コードの記録を保存します。Cookieの値と招待コードは、元に戻せない形にして保存します。
+
+管理者画面は、`ADMIN_IDS` に利用者番号を書いた人だけが開けます。ほかの人には「ページが見つかりません」と表示します。
 
 ## ファイル
 
@@ -19,17 +29,23 @@
 | `app.js` | 画面の操作、再生、履歴 |
 | `analysis.js` | BPMとキーの解析、比較、サンプル生成（ブラウザとNode.jsの両方で動作） |
 | `song-tools.js` | 検索リンクの生成、コピー用の文章、CSV、JSON（同上） |
-| `index.js` / `server.js` | MWSで画面のファイルを配信し、同意した人の判定用の数値を保存先へ渡す |
+| `site.js` | ヘッダー、背景、設定ページの切り替え |
+| `index.js` | 起動ファイル（`server.js` を指定しても同じように動く） |
+| `server/app.js` | ログインの確認、配信、設定と管理者の操作 |
+| `server/oidc.js` | VOCALINK ACCOUNTとの通信（SiteGuard、VOCAL CHECKと同じ処理） |
+| `server/db.js` | 利用者、ログイン、招待コードの記録（SQLite） |
+| `server/pages.js` | トップ、ログイン、設定、管理者画面 |
+| `server/report.js` | 同意した人の判定用の数値を確かめ、保存先へ渡す |
 | `supabase.sql` | 判定用の数値の保存先（適用済み） |
-| `analysis.test.js` / `server.test.js` | テスト |
+| `analysis.test.js` / `test/` | テスト |
 
 ## テスト
 
 ```bash
-node --test
+npm test
 ```
 
-リポジトリの一番上で実行します。Node.js 22で確認しています。`npm install` は不要です。
+リポジトリの一番上で実行します。Node.js 22.13以降とopensslが必要です。`npm install` は不要です。
 
 ## 解析の方法と制限
 
@@ -52,27 +68,40 @@ node --test
 
 ## 判定の改善への協力
 
-オンにした人の解析ごとに、`POST /report` で次を受け取り、公式サイトと同じSupabaseの `private.bpm_check_reports` に保存します。
+オンにした人の解析ごとに、ログイン中の人からだけ `POST /report` で次を受け取り、公式サイトと同じSupabaseの `private.bpm_check_reports` に保存します。
 
 - 判定結果と候補、音の立ち上がりの重なり、音域ごとの12音の強さ、取り込み方（ファイル、タブ、マイク）、解析した範囲、入力された正しいBPMとキー
-- 音声、ファイル名、曲名、IPアドレスは保存しません。`server.js` の `cleanReport` が、決めた項目以外を捨てます。
+- 音声、ファイル名、曲名、利用者番号、IPアドレスは保存しません。`server/report.js` の `cleanReport` が、決めた項目以外を捨てます。
 
-表は外から読めません。書き込みは `submit_bpm_report` 関数だけで、1分60件（サーバー）、1時間500件、全体5万件（データベース）までです。90日を過ぎたものは毎日削除します。`server.js` にあるキーは、公式サイトの画面にも書かれている公開用のものです。保存先を変えるときは、環境変数 `SUPABASE_URL` と `SUPABASE_PUBLISHABLE_KEY` を設定します。
+表は外から読めません。書き込みは `submit_bpm_report` 関数だけで、1人1分20件と全体1分60件（サーバー）、1時間500件、全体5万件（データベース）までです。90日を過ぎたものは毎日削除します。`server/report.js` にあるキーは、公式サイトの画面にも書かれている公開用のものです。保存先を変えるときは、環境変数 `SUPABASE_URL` と `SUPABASE_PUBLISHABLE_KEY` を設定します。
 
 ## 公開（MWS）
 
 **正式な公開は代表者の承認後に行います。**
 
-SiteGuard、VOCAL CHECKと同じく、Node.js（18以降）のサイトとして動かします。環境変数と `npm install` は不要です。
+SiteGuard、VOCAL CHECKと同じく、Node.js（22.13以降）のサイトとして動かします。`npm install` は不要です。
 
-1. MWSのNode.jsサイトで、このリポジトリの `main` ブランチを配信元にする。
-2. 起動ファイルを `index.js` にする（起動コマンドを書く場合は `npm start`）。`server.js` でも動く。`app.js` は画面用なので指定しない。
-3. 起動ログに「VOCALINK BPM CHECK: ポート … で配信中」と出ることを確認する。
-4. HTTPSで開き、サンプル2種類の判定と、開発者ツールのネットワーク欄に外部への通信がないことを確認する。
-5. 独自ドメインは `bpm-check.vocalink-team.com`。MWSでドメインを追加し、表示された所有確認用のTXT（`_mrtcloud-verify.bpm-check`）をCloudflareに登録する。CNAMEは `wghub.puratya.com` 向け（DNSのみ）。
+1. 公式サイトのSupabaseプロジェクトで Authentication → OAuth Apps を開き、連携先を追加する。
+   - 名前: `BPM CHECK` / 種類: Confidential
+   - Redirect URI: `https://bpm-check.vocalink-team.com/auth/callback`
+2. 表示された値を、MWSの環境変数か `.env` に設定する。リポジトリやチャットには書かない。
+3. 配信元を `main` ブランチ、起動ファイルを `index.js` にして起動する。`app.js` は画面用なので指定しない。
+4. 起動ログに「VOCALINK BPM CHECK: ポート … で配信中」と出ることと、ログインできることを確認する。
+5. 設定ページに出る利用者番号を `ADMIN_IDS` に入れ、再起動して管理者画面を開く。
 6. 正式に公開するときは、`index.html` の `noindex` を外すか決め、公式サイト、SiteGuard、VOCAL CHECKのサービス切り替えにもリンクを足す。
 
-待ち受けるポートは `PORT`、なければ `SERVER_PORT`、それもなければ3000です。画面のファイルを増やしたときは、`server.js` の `ASSETS` にも足してください。
+| 環境変数 | 内容 |
+|---|---|
+| `VOCALINK_CLIENT_ID` / `VOCALINK_CLIENT_SECRET` | 必須。未設定の間は「準備中」の画面だけを出す |
+| `ADMIN_IDS` | 管理者の利用者番号。カンマ区切り。SiteGuard、VOCAL CHECKと同じ番号。未設定なら管理者画面は使えない |
+| `TRUST_PROXY` | 前段の中継サーバーの数。SiteGuardと同じ値にする。未設定ならログインの試行回数を制限しない |
+| `DB_PATH` | 記録を保存するファイル。省略すると `data/bpm-check.db` |
+| `PUBLIC_URL` | 公開URL。省略すると `https://bpm-check.vocalink-team.com` |
+| `PORT` | 待ち受けるポート。省略すると `SERVER_PORT`、それもなければ3000 |
+
+`data/` フォルダーに利用者の記録が入ります。更新のときに消さないでください。消えると全員が登録し直しになり、利用停止の記録も失われます。
+
+画面のファイルを増やしたときは、`server/pages.js` の `assets` にも足してください。独自ドメインのCNAMEは `wghub.puratya.com` 向け（CloudflareでDNSのみ）です。
 
 更新は `main` に反映してMWSで再デプロイ、取り消しは対象コミットのrevertで行います。502になるときは、サイトが起動しているかとログを確認してください。
 

@@ -651,7 +651,7 @@
     try {
       const res = await fetch('report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, data: numbers, truth }), signal: AbortSignal.timeout?.(15000) });
       if (!res.ok) throw new Error(String(res.status));
-    } catch (e) { message = '判定用の数値を送れませんでした。解析の結果には影響ありません。'; }
+    } catch (e) { message = e.message === '401' ? 'ログインの期限が切れたため、数値を送れませんでした。ログインし直してください。' : '判定用の数値を送れませんでした。解析の結果には影響ありません。'; }
     if (reports.at(-1)?.id === id) $('report-status').textContent = message;
   }
 
@@ -777,51 +777,4 @@
   renderHistory();
   renderTap();
   show('save-error', storeError);
-
-  /* ---------- ヘッダーと背景 ---------- */
-
-  const menu = document.querySelector('.site-switch');
-  document.addEventListener('click', (e) => { if (!menu.contains(e.target) || e.target.closest('li a')) menu.open = false; });
-  menu.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || !menu.open) return;
-    menu.open = false;
-    menu.querySelector('summary').focus();
-  });
-
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const canvas = $('field'), g = canvas.getContext('2d'), LINK = 120; // この距離より近い点どうしを線で結ぶ
-  let w = 0, h = 0, points = [], frame = 0;
-  function resize() {
-    const ratio = Math.min(window.devicePixelRatio || 1, 2), widthChanged = w !== window.innerWidth;
-    w = window.innerWidth;
-    h = window.innerHeight;
-    canvas.width = w * ratio;
-    canvas.height = h * ratio;
-    g.setTransform(ratio, 0, 0, ratio, 0, 0);
-    if (!widthChanged) return; // スマートフォンのアドレスバーの伸び縮みでは点を作り直さない
-    points = Array.from({ length: Math.round(Math.min(70, (w * h) / 18000)) }, () => ({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - 0.5) * 0.25, vy: (Math.random() - 0.5) * 0.25, color: Math.random() < 0.5 ? '10,10,10' : '36,87,214' }));
-  }
-  function draw() {
-    g.clearRect(0, 0, w, h);
-    points.forEach((p, i) => {
-      p.x = (p.x + p.vx + w) % w;
-      p.y = (p.y + p.vy + h) % h;
-      g.fillStyle = `rgba(${p.color},.35)`;
-      g.fillRect(p.x - 1, p.y - 1, 2, 2);
-      for (const q of points.slice(i + 1)) {
-        const d = Math.hypot(p.x - q.x, p.y - q.y);
-        if (d >= LINK) continue;
-        g.strokeStyle = `rgba(${p.color},${(1 - d / LINK) * 0.12})`;
-        g.beginPath();
-        g.moveTo(p.x, p.y);
-        g.lineTo(q.x, q.y);
-        g.stroke();
-      }
-    });
-    frame = requestAnimationFrame(draw);
-  }
-  window.addEventListener('resize', resize);
-  document.addEventListener('visibilitychange', () => { cancelAnimationFrame(frame); if (!document.hidden) draw(); });
-  resize();
-  draw();
 })();
