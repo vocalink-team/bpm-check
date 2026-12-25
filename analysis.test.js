@@ -162,6 +162,17 @@ test('倍音の多い短調の曲を、近いキーと取り違えない', async
   }
 });
 
+test('調査用データに、判定を調整できる数値が入り、長くなりすぎない', async () => {
+  const text = A.report(await A.analyze({ samples: clicks(128, 60), sampleRate: RATE }), { song: '曲', from: 'file' }), d = JSON.parse(text);
+  assert.equal(d.song, '曲');
+  assert.equal(d.version, A.VERSION);
+  assert.ok(Math.abs(d.bpm[0][0] - 128) < 0.5);
+  assert.equal(d.octaves.length, 6);
+  const at = (lag) => parseInt(d.acf.slice(lag * 2, lag * 2 + 2), 36) / 1000 - 0.3;
+  assert.ok(at(Math.round(d.fps * 60 / 128)) > 0.5);
+  assert.ok(text.length < 4000, `${text.length}文字`);
+});
+
 test('Camelot表記、平行調、スケール、移調表', () => {
   const c = A.describeKey(0, 'major'), a = A.describeKey(9, 'minor');
   assert.equal(c.camelot, '8B');

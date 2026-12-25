@@ -157,6 +157,16 @@
     <p class="note">％は、挙がった候補どうしを比べた目安です。正解率ではありません。候補を押すと、下の表示とメトロノームが切り替わります。</p>
     <p class="hint">判定は推定です。曲によっては誤判定します。最終確認は耳とDAWで行ってください。</p>
 
+    <div id="report" class="card pad" hidden>
+      <h3>判定の改善に協力する（<span id="report-count"></span>）</h3>
+      <p class="note">このページを開いてから解析した曲の、判定結果とテンポやキーの数値、ファイル名をまとめます。音声は含みません。自動では送信しないので、コピーして担当者へ送ってください。</p>
+      <div class="actions">
+        <button type="button" id="report-copy" class="btn">解析データをコピー</button>
+        <button type="button" id="report-save" class="btn">ファイルに保存</button>
+      </div>
+      <p id="report-status" class="status" role="status"></p>
+    </div>
+
     <div id="compare" class="card pad compare" hidden>
       <h3>原曲とインストの比較</h3>
       <div class="scroll"><table>

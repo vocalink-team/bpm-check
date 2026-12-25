@@ -72,7 +72,7 @@
   }
 
   all('[data-sample]').forEach((button) => button.addEventListener('click', () => runJob('サンプルを作っています…', async () => {
-    const audio = A.generateSample(button.dataset.sample);
+    const audio = { ...A.generateSample(button.dataset.sample), sample: true };
     return () => { setLoaded(audio); analyzeLoaded(); };
   })));
 
@@ -155,7 +155,7 @@
       const { samples, sampleRate } = await decode(bytes, '取り込んだ音を読み取れませんでした。もう一度試すか、音声ファイルを選んでください。');
       const heard = A.trimQuiet(samples, sampleRate, source.floor);
       if (heard.length < LISTEN.minSeconds * sampleRate) throw new UserError(`聞き取れた音が短すぎます。曲を${LISTEN.minSeconds}秒以上流してください。`);
-      return () => { setLoaded({ name: source.name, samples: heard, sampleRate }); analyzeLoaded(); };
+      return () => { setLoaded({ name: source.name, from: kind, samples: heard, sampleRate }); analyzeLoaded(); };
     });
     stopStream(stream); // 始まる前にキャンセルされたときも、共有を残さない
   }
@@ -252,6 +252,11 @@
           bpm: r.tempo.bpm, bpmCandidates: r.tempo.candidates, bpmLevel: r.tempo.level, half: r.tempo.half, double: r.tempo.double,
           key: r.key.key, keyCandidates: r.key.candidates, keyLevel: r.key.level, tuningCents: r.key.tuningCents, chroma: r.chroma
         };
+        if (!audio.sample) {
+          reports.push(A.report(r, { song: audio.name, from: audio.from || 'file', role }));
+          if (reports.length > 30) reports.shift();
+        }
+        renderReports();
         song.audio[role] = { samples: audio.samples, sampleRate: audio.sampleRate, start: r.start, end: r.end, envelope: r.envelope, fps: r.fps };
         song.view = role;
         song.dirty = true;
@@ -626,6 +631,26 @@
     renderSave();
     $('save-status').textContent = `「${record.title}」を保存しました。`;
   }));
+
+  // 判定の改善に使う数値。このページを開いているあいだだけ持ち、送信はしない
+  const reports = [];
+  const reportText = () => ['VOCALINK BPM CHECK 調査用データ', ...reports].join('\n');
+  function renderReports() {
+    $('report').hidden = !reports.length;
+    $('report-count').textContent = `${reports.length}曲分`;
+    $('report-status').textContent = '';
+  }
+  const saveReport = () => download(`vocalink-bpm-check-data-${today()}.txt`, 'text/plain;charset=utf-8', reportText());
+  $('report-save').addEventListener('click', saveReport);
+  $('report-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(reportText());
+      $('report-status').textContent = 'コピーしました。チャットなどに貼り付けて送ってください。';
+    } catch (e) {
+      saveReport();
+      $('report-status').textContent = 'コピーできなかったので、ファイルに保存しました。';
+    }
+  });
 
   async function copyText(text) {
     $('copy-manual').hidden = true;

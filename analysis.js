@@ -230,6 +230,7 @@
     if (maxLag < 60 * fps / SETTINGS.minBpm) return none;
     const acf = await autocorrelation(envelope, maxLag, pace);
     if (!(acf[0] > 0)) return none;
+    const rate = onsetRate(envelope, fps), detail = { rate, acf };
 
     const at = (lag) => {
       if (lag >= maxLag) return 0;
@@ -249,7 +250,7 @@
     };
     // 倍と半分のどちらが拍かは、鳴っている音の多さで見当を付ける
     const { centerBpm, onsetsPerBeat, onsetTrust, priorWidth } = SETTINGS;
-    const busy = Math.min(240, Math.max(40, 60 * onsetRate(envelope, fps) / onsetsPerBeat)), center = centerBpm ** (1 - onsetTrust) * busy ** onsetTrust;
+    const busy = Math.min(240, Math.max(40, 60 * rate / onsetsPerBeat)), center = centerBpm ** (1 - onsetTrust) * busy ** onsetTrust;
     const score = (bpm) => {
       const period = 60 * fps / bpm, one = at(period);
       if (!one) return 0;
@@ -286,7 +287,7 @@
       });
     // 拍のない音でも偶然の重なりは出る。短い音ほど偶然が大きい
     const floor = Math.max(0.08, 3 * Math.sqrt(4 / envelope.length));
-    if (!found.length || support(found[0].bpm) < floor) return none;
+    if (!found.length || support(found[0].bpm) < floor) return { ...none, detail };
 
     const total = found.reduce((s, f) => s + f.score, 0), round = (b) => Math.round(b * 10) / 10;
     const candidates = found.map((f) => ({ bpm: round(f.bpm), share: Math.round(100 * f.score / total) }));
@@ -294,7 +295,7 @@
     const top = found[0].bpm;
     const related = (bpm) => ({ bpm: round(bpm), inRange: bpm >= SETTINGS.minBpm && bpm <= SETTINGS.maxBpm });
     return {
-      bpm: candidates[0].bpm, candidates, half: related(top / 2), double: related(top * 2),
+      detail, bpm: candidates[0].bpm, candidates, half: related(top / 2), double: related(top * 2),
       level: clear > 0.35 && margin < 0.75 ? 'high' : clear > 0.18 && margin < 0.92 ? 'mid' : 'low'
     };
   }
@@ -340,6 +341,7 @@
     const { chromaSize: size, chromaHop: hop, chromaLow: low, chromaFade: fade, chromaHigh: high, bassHigh, bassWeight } = SETTINGS;
     const fft = createFft(size), win = hann(size), re = new Float64Array(size), im = new Float64Array(size), mag = new Float64Array(size / 2);
     const fine = new Float64Array(120); // 1オクターブを10セントごとに分ける
+    const octaves = Array.from({ length: 6 }, () => new Array(12).fill(0)); // 調査用。音域ごとの、重みを付ける前の強さ
     const from = Math.ceil(low * size / rate), to = Math.min(size / 2 - 2, Math.floor(high * size / rate));
     const count = Math.max(1, Math.floor((samples.length - size) / hop) + 1);
     for (let f = 0; f < count; f++) {
@@ -355,11 +357,14 @@
           if (mag[k] < max * 0.02 || mag[k] <= mag[k - 1] || mag[k] < mag[k + 1]) continue;
           const a = Math.log(mag[k - 1] + 1e-12), b = Math.log(mag[k]), c = Math.log(mag[k + 1] + 1e-12);
           const freq = (k + 0.5 * (a - c) / (a - 2 * b + c || -1)) * rate / size, part = freq < bassHigh ? bassWeight : Math.min(1, (high - freq) / (high - fade));
-          peaks.push([12 * Math.log2(freq / 440) + 69, Math.max(0, part) * Math.pow(mag[k], 0.75)]);
+          peaks.push([12 * Math.log2(freq / 440) + 69, Math.pow(mag[k], 0.75), Math.max(0, part)]);
         }
         // 山が多すぎるところは雑音や打楽器とみなし、軽く扱う
         const trust = Math.min(1, 40 / peaks.length);
-        for (const [pitch, weight] of peaks) fine[Math.round((((pitch % 12) + 12) % 12) * 10) % 120] += trust * weight;
+        for (const [pitch, strength, part] of peaks) {
+          fine[Math.round((((pitch % 12) + 12) % 12) * 10) % 120] += trust * strength * part;
+          octaves[Math.min(5, Math.max(0, Math.floor((pitch - 24) / 12)))][mod12(Math.round(pitch))] += trust * strength;
+        }
       }
       if ((f & 3) === 0) await pace(f / count);
     }
@@ -372,7 +377,7 @@
       chroma[mod12(near)] += v * Math.exp(-0.5 * (away / 0.2) ** 2);
     });
     const max = Math.max(...chroma);
-    return { chroma: max > 0 ? chroma.map((v) => Math.round(1000 * v / max) / 1000) : chroma, tuningCents: max > 0 ? Math.round(shift * 100) : 0 };
+    return { octaves, chroma: max > 0 ? chroma.map((v) => Math.round(1000 * v / max) / 1000) : chroma, tuningCents: max > 0 ? Math.round(shift * 100) : 0 };
   }
 
   function estimateKey(chroma) {
@@ -457,9 +462,23 @@
     const data = low.samples.map((v) => v / peak); // 音量の違いで結果が変わらないようにそろえる
     const { envelope, fps } = await onsetEnvelope(data, low.rate, part(0.35, 0.65));
     const tempo = await estimateBpm(envelope, fps, part(0.65, 0.75));
-    const { chroma, tuningCents } = await chromagram(data, low.rate, part(0.75, 1));
+    const { chroma, tuningCents, octaves } = await chromagram(data, low.rate, part(0.75, 1));
     if (options.onProgress) options.onProgress(1);
-    return { start: a / sampleRate, end: b / sampleRate, tempo, key: { ...estimateKey(chroma), tuningCents }, chroma, envelope, fps };
+    return { start: a / sampleRate, end: b / sampleRate, tempo, key: { ...estimateKey(chroma), tuningCents }, chroma, octaves, envelope, fps };
+  }
+
+  /** 判定を調整するための数値を1行にまとめる。音声そのものは含まず、元の音にも戻せない */
+  function report(r, info = {}) {
+    const top = Math.max(...r.octaves.flat()) || 1, detail = r.tempo.detail;
+    return JSON.stringify({
+      ...info, version: VERSION, range: [r.start, r.end].map((v) => Math.round(v * 10) / 10),
+      bpm: r.tempo.candidates.map((c) => [c.bpm, c.share]), bpmLevel: r.tempo.level,
+      key: r.key.candidates.map((k) => [k.name, k.share]), keyLevel: r.key.level, tuning: r.key.tuningCents,
+      chroma: r.chroma, octaves: r.octaves.map((o) => o.map((v) => Math.round(999 * v / top))),
+      rate: detail && Math.round(detail.rate * 100) / 100, fps: Math.round(r.fps * 1000) / 1000,
+      // 立ち上がりの重なり。-0.3〜0.99を36進数2文字ずつにして短くする
+      acf: detail && Array.from(detail.acf, (v) => Math.min(1295, Math.max(0, Math.round((v + 0.3) * 1000))).toString(36).padStart(2, '0')).join('')
+    });
   }
 
   /* ---------- 合成音声 ---------- */
@@ -495,7 +514,7 @@
   }
 
   return {
-    VERSION, SETTINGS, SAMPLES, AnalysisError, analyze, mixToMono, trimQuiet, estimateKey, estimatePhase, describeKey, relativeKey, scaleNotes, noteNames,
+    VERSION, SETTINGS, SAMPLES, AnalysisError, analyze, report, mixToMono, trimQuiet, estimateKey, estimatePhase, describeKey, relativeKey, scaleNotes, noteNames,
     mainChords, transposeTable, compareTempo, compareKey, tapTempo, generateSample
   };
 });
