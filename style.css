@@ -151,7 +151,8 @@ input:is([type=text], [type=url], [type=number]), select, textarea { display: bl
 .listen .privacy { margin-top: 22px; }
 .samples { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; margin-top: 24px; }
 .samples .actions { margin: 0; }
-#loaded { margin-top: 28px; }
+#loaded, .consent { margin-top: 28px; }
+.consent .check { font-weight: 600; }
 .working { display: grid; grid-template-columns: 1fr auto; gap: 8px 20px; align-items: center; margin-top: 24px; }
 .working p { font-size: 14px; font-weight: 600; }
 .working .actions { grid-area: 1 / 2 / 3 / 3; margin: 0; }

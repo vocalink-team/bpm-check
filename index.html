@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<!-- 音声や記録が外へ送られないよう、通信をブラウザ側でも禁止する -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<!-- 通信できる相手を、このサイト自身だけに限る。送るのは、同意した人の判定用の数値だけ -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light">
@@ -90,6 +90,11 @@
       </div>
     </div>
 
+    <div id="consent" class="card pad consent" hidden>
+      <label class="check"><input type="checkbox" id="consent-on" aria-describedby="consent-note"><span>判定の改善に協力する（解析のたびに数値を自動で送る）</span></label>
+      <p id="consent-note" class="note">送るのは、BPMとキーの判定結果、テンポとキーを判定するための数値、音の取り込み方と、入力した正解だけです。<strong>音声、ファイル名、曲名は送りません。</strong>VOCALINK-TEAMが判定の調整にだけ使い、90日で削除します。いつでもオフにできます。</p>
+    </div>
+
     <div id="loaded" class="card pad" hidden>
       <h3 id="loaded-name"></h3>
       <p id="loaded-info" class="note"></p>
@@ -158,8 +163,15 @@
     <p class="hint">判定は推定です。曲によっては誤判定します。最終確認は耳とDAWで行ってください。</p>
 
     <div id="report" class="card pad" hidden>
-      <h3>判定の改善に協力する（<span id="report-count"></span>）</h3>
-      <p class="note">このページを開いてから解析した曲の、判定結果とテンポやキーの数値、ファイル名をまとめます。音声は含みません。自動では送信しないので、コピーして担当者へ送ってください。</p>
+      <h3>判定は合っていましたか？</h3>
+      <p id="report-song" class="note"></p>
+      <div class="fields three">
+        <label>正しいBPM<input type="number" id="truth-bpm" min="30" max="300" step="0.1" inputmode="decimal"></label>
+        <label>正しいキー<select id="truth-key"><option value="">わからない</option></select></label>
+      </div>
+      <div class="actions"><button type="button" id="truth-send" class="btn primary"></button></div>
+      <h4>解析データを自分で渡す（<span id="report-count"></span>）</h4>
+      <p class="note">このページを開いてから解析した曲の数値と、ファイル名をまとめます。音声は含みません。</p>
       <div class="actions">
         <button type="button" id="report-copy" class="btn">解析データをコピー</button>
         <button type="button" id="report-save" class="btn">ファイルに保存</button>

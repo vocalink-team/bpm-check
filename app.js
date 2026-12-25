@@ -1,4 +1,4 @@
-/* VOCALINK BPM CHECK - 画面の制御。音声と記録はこのページの外へ送らない。 */
+/* VOCALINK BPM CHECK - 画面の制御。音声、曲名、履歴はこのページの外へ送らない。同意した人の判定用の数値だけを送る。 */
 (function () {
   'use strict';
 
@@ -253,10 +253,11 @@
           key: r.key.key, keyCandidates: r.key.candidates, keyLevel: r.key.level, tuningCents: r.key.tuningCents, chroma: r.chroma
         };
         if (!audio.sample) {
-          reports.push(A.report(r, { song: audio.name, from: audio.from || 'file', role }));
+          reports.push({ id: crypto.randomUUID ? crypto.randomUUID() : '', data: JSON.parse(A.report(r, { song: audio.name, from: audio.from || 'file', role })) });
           if (reports.length > 30) reports.shift();
+          renderReports();
+          if (consented()) sendReport(reports[reports.length - 1], '判定用の数値を送りました。ありがとうございます。');
         }
-        renderReports();
         song.audio[role] = { samples: audio.samples, sampleRate: audio.sampleRate, start: r.start, end: r.end, envelope: r.envelope, fps: r.fps };
         song.view = role;
         song.dirty = true;
@@ -632,11 +633,46 @@
     $('save-status').textContent = `「${record.title}」を保存しました。`;
   }));
 
-  // 判定の改善に使う数値。このページを開いているあいだだけ持ち、送信はしない
-  const reports = [];
-  const reportText = () => ['VOCALINK BPM CHECK 調査用データ', ...reports].join('\n');
+  // 判定の改善に使う数値。このページを開いているあいだだけ持つ。送るのは、同意しているときだけ
+  const reports = [], CONSENT = 'vocalink-bpm-check:consent:v1';
+  const canSend = location.protocol.startsWith('http') && !!crypto.randomUUID;
+  const consented = () => canSend && $('consent-on').checked;
+  $('consent').hidden = !canSend;
+  $('consent-on').checked = false;
+  try { $('consent-on').checked = localStorage.getItem(CONSENT) === 'on'; } catch (e) { /* 保存できない設定では、毎回オフから始める */ }
+  $('consent-on').addEventListener('change', () => {
+    try { if ($('consent-on').checked) localStorage.setItem(CONSENT, 'on'); else localStorage.removeItem(CONSENT); } catch (e) { /* 同上 */ }
+    renderTruthButton();
+  });
+
+  async function sendReport({ id, data }, thanks) {
+    const { song: name, truth, ...numbers } = data; // ファイル名は送らない
+    let message = thanks;
+    try {
+      const res = await fetch('report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, data: numbers, truth }), signal: AbortSignal.timeout?.(15000) });
+      if (!res.ok) throw new Error(String(res.status));
+    } catch (e) { message = '判定用の数値を送れませんでした。解析の結果には影響ありません。'; }
+    if (reports.at(-1)?.id === id) $('report-status').textContent = message;
+  }
+
+  $('truth-key').append(...['major', 'minor'].flatMap((mode) => Array.from({ length: 12 }, (_, i) => { const { name } = A.describeKey(i, mode); return el('option', { value: name, textContent: name }); })));
+  const renderTruthButton = () => { $('truth-send').textContent = consented() ? '正解を送る' : '正解をデータに足す'; };
+  renderTruthButton();
+  $('truth-send').addEventListener('click', () => {
+    const last = reports.at(-1), bpm = $('truth-bpm').valueAsNumber, key = $('truth-key').value;
+    if (!last) return;
+    if ($('truth-bpm').value !== '' && !(bpm >= 30 && bpm <= 300) || $('truth-bpm').validity.badInput) { $('report-status').textContent = 'BPMは30〜300の数字で入力してください。'; return; }
+    if (!bpm && !key) { $('report-status').textContent = '正しいBPMかキーのどちらかを入れてください。'; return; }
+    last.data.truth = { ...(bpm ? { bpm } : {}), ...(key ? { key } : {}) };
+    if (consented()) sendReport(last, '正解を送りました。ありがとうございます。');
+    else $('report-status').textContent = 'コピーするデータに正解を足しました。';
+  });
+
+  const reportText = () => ['VOCALINK BPM CHECK 調査用データ', ...reports.map((r) => JSON.stringify(r.data))].join('\n');
   function renderReports() {
     $('report').hidden = !reports.length;
+    $('report-song').textContent = `いちばん新しい解析「${reports.at(-1).data.song}」の正解がわかれば教えてください。次の調整に使います。`;
+    $('truth-bpm').value = $('truth-key').value = '';
     $('report-count').textContent = `${reports.length}曲分`;
     $('report-status').textContent = '';
   }
